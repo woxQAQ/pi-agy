@@ -1,0 +1,78 @@
+#!/usr/bin/env bun
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+const args = process.argv.slice(2);
+if (args[0] === "models") {
+  console.error("Fetching available models...");
+  console.log("test-low\tTest (Low)\ntest-high\tTest (High)");
+  process.exit();
+}
+
+const flag = name => args[args.indexOf(name) + 1];
+const model = flag("--model");
+assert.equal(model, "test-low");
+assert.equal(flag("--input-format"), "stream-json");
+assert.equal(flag("--output-format"), "stream-json");
+assert.equal(flag("--agent"), "pi-agy");
+assert(args.includes("--disable-slash-commands"));
+assert.equal(JSON.parse(flag("--settings")).toolPermission, "strict");
+const agent = readFileSync(".agents/agents/pi-agy.md", "utf8");
+assert.match(agent, /excludeDefaultComponents: true/);
+assert.match(agent, /tools: \[\]/);
+assert.match(agent, /test-system/);
+const send = event => console.log(JSON.stringify(event));
+send({ event: "init", init: { agent: "pi-agy", model, permission_mode: "strict" } });
+const input = JSON.parse(await Bun.stdin.text());
+assert.equal(input.event, "user");
+const messages = JSON.parse(input.message.content);
+const prompt = messages[0].content;
+const marker = agent.match(/PI_CALL_\w+/)?.[0];
+
+if (prompt === "abort") {
+  send({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "running" } });
+  await Bun.sleep(60000);
+}
+if (prompt === "broken") {
+  console.log('{"event":');
+  process.exit();
+}
+if (prompt === "failure") {
+  send({ event: "result", result: { status: "ERROR", error: "context_length_exceeded" } });
+  process.exit(1);
+}
+let response = "";
+if (prompt === "tool") {
+  assert(marker);
+  if (messages.length === 1) {
+    response = marker + JSON.stringify({ name: "read", arguments: { path: "package.json" } });
+  } else {
+    assert.equal(messages.length, 3);
+    const [, assistant, result] = messages;
+    assert.equal(assistant.content[0].name, "read");
+    assert.equal(result.toolCallId, assistant.content[0].id);
+    assert.equal(result.role, "toolResult");
+    assert.equal(result.isError, false);
+    response = JSON.parse(result.content).name;
+  }
+} else if (prompt === "forbidden") {
+  response = marker + '{"name":"bash","arguments":{"command":"echo wrong"}}';
+} else {
+  assert(!marker);
+  if (prompt !== "empty") response = "你好🌍";
+}
+if (prompt !== "final-only") {
+  for (const text_delta of [response.slice(0, 2), response.slice(2)]) {
+    const line = JSON.stringify({ event: "step_update", step_update: { step_type: "agent_response", text_delta } });
+    const bytes = Buffer.from(line + "\n");
+    process.stdout.write(bytes.subarray(0, -5));
+    await Bun.sleep(2);
+    process.stdout.write(bytes.subarray(-5));
+  }
+}
+if (prompt !== "truncated") {
+  send({ event: "result", result: {
+    status: "SUCCESS", response,
+    usage: { input_tokens: 90, cache_read_tokens: 10, output_tokens: 7, thinking_tokens: 3, total_tokens: 97 },
+  } });
+}
