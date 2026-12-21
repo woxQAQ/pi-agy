@@ -41,7 +41,7 @@ export const streamAgy: StreamFunction<Api, SimpleStreamOptions> = (model, conte
       if (marker.startsWith(prefix) || prefix.startsWith(marker)) return;
       emitText(pending);
       pending = "";
-    });
+    }, new Set(payload.tools.map(tool => tool.name)));
 
     const usage = result.usage;
     if (usage) {

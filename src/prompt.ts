@@ -39,5 +39,7 @@ export function requestFor(context: TranscriptContext, allowTools: boolean) {
     return { type: "toolCall", id: randomUUID(), name: call.name, arguments: call.arguments };
   }
 
-  return { payload: { system, tools, marker, messages }, marker, parseCall };
+  // Keep the wire format next to the latest turn even after long tool histories.
+  const replyFormat = marker ? `Plain text only. For a Pi tool request write ${marker}{"name":"NAME","arguments":{}}. Never call a native function.` : undefined;
+  return { payload: { system, tools, messages, marker, replyFormat }, marker, parseCall };
 }

@@ -64,6 +64,24 @@ test("Pi executes read and returns the result to the next agy turn", () => {
   expect(messages[1].content[0].text).toBe("pi-agy");
 });
 
+test("Pi executes only the corrected request after agy rejects an unknown Pi tool", () => {
+  for (const prompt of ["native-rejected", "native-done-only"]) {
+    const { messages, events } = turn(prompt, true);
+    const calls = events.filter(e => e.type === "tool_execution_start");
+    expect(calls.map(e => [e.toolName, e.args])).toEqual([["read", { path: "package.json" }]]);
+    expect(messages[1].content[0].text).toBe("pi-agy");
+  }
+});
+
+test("other native calls cannot trigger a second execution through Pi", () => {
+  for (const status of ["denied", "completed", "unavailable", "incomplete", "repeat", "empty", "mismatch"]) {
+    const { messages, events } = turn("native-" + status, true);
+    expect(messages[0].stopReason).toBe("error");
+    expect(messages[0].errorMessage).toContain("native agy tool call");
+    expect(events.some(e => e.type === "tool_execution_start")).toBe(false);
+  }
+}, 15000);
+
 test("streaming preserves Unicode, final-only and empty replies and accounts for cached tokens", () => {
   for (const prompt of ["text", "final-only", "empty"]) {
     const { messages } = turn(prompt);
