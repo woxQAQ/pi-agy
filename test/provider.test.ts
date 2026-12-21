@@ -21,7 +21,7 @@ const flags = ["-ne", "-e", ".", "--no-mcp", "--no-skills", "--no-session"];
 
 function pi(...args: string[]) {
   const run = spawnSync("pi", [...flags, ...args], {
-    env, encoding: "utf8", timeout: 10000,
+    env, encoding: "utf8", timeout: 10000, maxBuffer: 8 * 1024 * 1024,
   });
   if (run.error) throw run.error;
   expect(readdirSync(dir).filter(name => name.startsWith("pi-agy-"))).toEqual([]);
@@ -63,6 +63,24 @@ test("Pi executes read and returns the result to the next agy turn", () => {
   expect(events.filter(e => e.type === "tool_execution_start").map(e => e.toolName)).toEqual(["read"]);
   expect(messages[1].content[0].text).toBe("pi-agy");
 });
+
+test("long transcripts retain the latest results and tool protocol within the CLI byte limit", () => {
+  for (let i = 1; i <= 5; i++) {
+    writeFileSync(join(dir, "output-" + i), '测"'.repeat(8200) + "最新结果-" + i);
+  }
+  const { messages, events } = turn("long-session", true);
+  expect(events.filter(e => e.type === "tool_execution_start")).toHaveLength(5);
+  expect(messages.at(-1).content[0].text).toBe("complete");
+}, 15000);
+
+test("oversized user input fails explicitly and bare JSON stays inert", () => {
+  const overflow = turn('"'.repeat(98000));
+  expect(overflow.messages[0].errorMessage).toContain("request_too_large");
+  const bare = turn("bare-json", true);
+  expect(bare.messages[0].stopReason).toBe("stop");
+  expect(JSON.parse(bare.messages[0].content[0].text).name).toBe("read");
+  expect(bare.events.some(e => e.type === "tool_execution_start")).toBe(false);
+}, 15000);
 
 test("Pi executes only the corrected request after agy rejects an unknown Pi tool", () => {
   for (const prompt of ["native-rejected", "native-done-only"]) {

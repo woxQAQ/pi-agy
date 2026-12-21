@@ -61,7 +61,7 @@ interface Result {
 
 export async function runAgy(
   model: Model<Api>,
-  payload: unknown,
+  content: string,
   options: SimpleStreamOptions,
   onStart: () => void,
   onText: (delta: string) => void,
@@ -76,7 +76,7 @@ export async function runAgy(
     const agents = join(cwd, ".agents", "agents");
     await mkdir(agents, { recursive: true });
     await writeFile(join(agents, "pi-agy.md"), agent, { mode: 0o600 });
-    const input = JSON.stringify({ event: "user", message: { content: JSON.stringify(payload) } });
+    const input = JSON.stringify({ event: "user", message: { content } });
     const level = clampThinkingLevel(model, options.reasoning ?? "off");
     const cliModel = model.thinkingLevelMap?.[level] ?? model.id;
     const args = [

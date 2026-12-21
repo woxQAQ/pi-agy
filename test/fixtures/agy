@@ -26,6 +26,7 @@ const send = event => console.log(JSON.stringify(event));
 send({ event: "init", init: { agent: "pi-agy", model, permission_mode: "strict" } });
 const input = JSON.parse(await Bun.stdin.text());
 assert.equal(input.event, "user");
+assert(Buffer.byteLength(input.message.content) <= 184000);
 const { system, tools, marker, messages, replyFormat } = JSON.parse(input.message.content);
 if (marker) assert(replyFormat.includes(marker));
 assert.match(system, /test-system/);
@@ -71,7 +72,26 @@ if (prompt.startsWith("native-") && messages.length === 1) {
   }
 }
 let response = "";
-if (prompt === "which-model") {
+if (prompt === "long-session") {
+  const results = messages.filter(m => m.role === "toolResult");
+  const count = results.length;
+  if (count) {
+    assert(results.at(-1).content.endsWith("最新结果-" + count));
+    for (const result of results) {
+      assert(messages.some(m => m.role === "assistant" && m.content[0].id === result.toolCallId));
+    }
+  }
+  if (count < 5) {
+    const path = process.env.TMPDIR + "/output-" + (count + 1);
+    response = marker + JSON.stringify({ name: "read", arguments: { path } });
+  } else {
+    assert(results[0].content.includes("Earlier tool output omitted"));
+    assert(results[1].content.endsWith("最新结果-2"));
+    response = "complete";
+  }
+} else if (prompt === "bare-json") {
+  response = JSON.stringify({ name: "read", arguments: { path: "package.json" } });
+} else if (prompt === "which-model") {
   response = model;
 } else if (prompt === "tool" || prompt.startsWith("native-")) {
   assert(marker);

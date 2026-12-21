@@ -3,7 +3,7 @@ import {
   type AssistantMessage, type SimpleStreamOptions, type StreamFunction, type Api, type TextContent,
 } from "@earendil-works/pi-ai";
 import { runAgy } from "./cli.ts";
-import { requestFor } from "./prompt.ts";
+import { encodeRequest, requestFor } from "./prompt.ts";
 
 export const streamAgy: StreamFunction<Api, SimpleStreamOptions> = (model, context, options = {}) => {
   const stream = createAssistantMessageEventStream();
@@ -31,7 +31,7 @@ export const streamAgy: StreamFunction<Api, SimpleStreamOptions> = (model, conte
   async function run() {
     const { payload, marker, parseCall } = requestFor(context, options.toolChoice !== "none");
     const replacement = await options.onPayload?.(payload, model);
-    const request = replacement === undefined ? payload : replacement;
+    const request = encodeRequest(replacement === undefined ? payload : replacement);
     let pending = "";
     const result = await runAgy(model, request, options, () => stream.push({ type: "start", partial }), delta => {
       if (!marker || text) return emitText(delta);
