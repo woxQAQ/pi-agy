@@ -73,6 +73,15 @@ test("streaming preserves Unicode, final-only and empty replies and accounts for
   }
 });
 
+test("resource exhaustion keeps the upstream error and identifies the selected CLI variant", () => {
+  const { messages } = turn("limited", false, "agy/test:high");
+  expect(messages[0].stopReason).toBe("error");
+  expect(messages[0].errorMessage).toContain("RESOURCE_EXHAUSTED (code 429)");
+  expect(messages[0].errorMessage).toContain("test-high");
+  expect(messages[0].errorMessage).toContain("agy usage");
+  expect(messages[0].errorMessage).not.toContain("agy login");
+});
+
 test("bad streams, failed results and unavailable tools cannot complete as successful turns", () => {
   for (const [prompt, reason] of [
     ["broken", "Invalid JSON"], ["truncated", "without a result"],

@@ -25,7 +25,7 @@ pi --model agy/gemini-4-neon --thinking low -p '只回复你好'
 
 ## 请求与工具
 
-每次模型调用都启动独立的 `agy` 进程。Pi 的当前系统提示和工具定义写入临时目录内的专用 agent，关闭默认工具和斜杠命令展开。插件核对 `init` 返回的 agent、模型和 `strict` 权限模式后，通过标准输入发送 Pi 的对话历史。正常结束、报错和取消时都会清理临时目录。`agy` 自身仍可能按其设置保存会话和日志。
+每次模型调用都启动独立的 `agy` 进程。临时目录内的专用 agent 只包含固定的协议说明，关闭默认工具和斜杠命令展开。插件核对 `init` 返回的 agent、模型和 `strict` 权限模式后，通过标准输入发送 JSON，其中 `system`、`tools` 和 `messages` 分别包含 Pi 的系统提示、工具定义和对话历史。`agy` 将整个请求作为一条用户消息接收，由专用 agent 按字段解释各角色。正常结束、报错和取消时都会清理临时目录。`agy` 自身仍可能按其设置保存会话和日志。
 
 ```mermaid
 sequenceDiagram
@@ -33,7 +33,7 @@ sequenceDiagram
     participant E as pi-agy
     participant A as agy CLI
     P->>E: 系统提示、可用工具和消息
-    E->>A: 启动专用 agent，校验后发送历史
+    E->>A: 启动专用 agent，校验后发送完整请求
     alt 请求工具
         A-->>E: 带本轮标记的 JSON
         E-->>P: toolCall
@@ -52,6 +52,10 @@ sequenceDiagram
 - 只支持文本输入，含图片的消息或工具结果会报错。历史会跳过模型内部思考内容。
 - `agy models` 仅提供 ID 和名称。Pi 使用 128000 的上下文窗口和 16384 的最大输出作为估计值。实际限制由上游决定。token 用量来自 `agy`，价格未知时费用显示为 0。
 - 每轮重发历史会增加延迟和 token 消耗。默认每次调用超时为 5 分钟，Pi 提供的正数 `timeoutMs` 优先。上游限流时 `agy` 可能在内部重试，可在 Pi 中取消。
+
+## 排查 429
+
+`RESOURCE_EXHAUSTED (code 429)` 表示上游拒绝了这次请求。即使登录有效、`agy usage` 显示还有额度，也可能出现此错误。先核对额度和报错里的具体模型 ID，再用相同档位直接调用 `agy` 对照。只有 CLI 明确提示认证失败时才需要重新登录。
 
 ## 开发
 

@@ -87,6 +87,6 @@ export default async function (pi: ExtensionAPI) {
     await refresh();
   } catch (error) {
     if (cached) register(cached);
-    console.warn(`[pi-agy] ${error instanceof Error ? error.message : error}. Check agy login, then /agy-refresh.`);
+    console.warn(`[pi-agy] ${error instanceof Error ? error.message : error}. Run agy models to diagnose, then /agy-refresh.`);
   }
 }

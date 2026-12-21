@@ -21,14 +21,15 @@ assert.equal(JSON.parse(flag("--settings")).toolPermission, "strict");
 const agent = readFileSync(".agents/agents/pi-agy.md", "utf8");
 assert.match(agent, /excludeDefaultComponents: true/);
 assert.match(agent, /tools: \[\]/);
-assert.match(agent, /test-system/);
+assert.doesNotMatch(agent, /test-system|PI_CALL_/);
 const send = event => console.log(JSON.stringify(event));
 send({ event: "init", init: { agent: "pi-agy", model, permission_mode: "strict" } });
 const input = JSON.parse(await Bun.stdin.text());
 assert.equal(input.event, "user");
-const messages = JSON.parse(input.message.content);
+const { system, tools, marker, messages } = JSON.parse(input.message.content);
+assert.match(system, /test-system/);
+assert.deepEqual(tools.map(tool => tool.name), marker ? ["read"] : []);
 const prompt = messages[0].content;
-const marker = agent.match(/PI_CALL_\w+/)?.[0];
 
 if (prompt === "abort") {
   send({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "running" } });
@@ -37,6 +38,10 @@ if (prompt === "abort") {
 if (prompt === "broken") {
   console.log('{"event":');
   process.exit();
+}
+if (prompt === "limited") {
+  send({ event: "result", result: { status: "ERROR", error: "RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota)." } });
+  process.exit(1);
 }
 if (prompt === "failure") {
   send({ event: "result", result: { status: "ERROR", error: "context_length_exceeded" } });
