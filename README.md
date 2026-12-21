@@ -9,16 +9,16 @@
 ```nu
 agy models
 pi -e . --list-models agy
-pi -e . --model agy/gemini-4-neon-low
+pi -e . --model agy/gemini-4-neon:low
 ```
 
-如果 `agy models` 提示未登录，先运行 `agy login`。将示例中的模型 ID 换成你账号实际列出的 ID。`low`、`high` 等档位由 ID 选择。
+如果 `agy models` 提示未登录，先运行 `agy login`。以 `pi -e . --list-models agy` 列出的模型 ID 为准。同一模型的推理档位合并显示，例如 `gemini-4-neon-low` 和 `gemini-4-neon-high` 都归入 `agy/gemini-4-neon`。在 Pi 里按 `Shift+Tab` 切换可用档位，命令行可用 `:high` 或 `--thinking high` 指定。
 
 要让后续 Pi 会话自动加载这个目录，可以在项目根目录安装本地包。Pi 直接引用该目录。
 
 ```nu
 pi install ($env.PWD)
-pi --model agy/gemini-4-neon-low -p '只回复你好'
+pi --model agy/gemini-4-neon --thinking low -p '只回复你好'
 ```
 
 在交互模式下用 `/model` 搜索 `agy`。模型列表首次从 `agy models` 获取，在 Pi 配置目录的 `cache/pi-agy.json` 中缓存一小时。启动时刷新失败会保留旧列表。登录或切换账号后用 `/agy-refresh` 立即更新。`--offline` 只影响启动时的模型发现，生成回复仍需联网。

@@ -28,8 +28,8 @@ function pi(...args: string[]) {
   return run;
 }
 
-function turn(prompt: string, tools = false) {
-  const run = pi("--mode", "json", "--model", "agy/test-low", "--system-prompt", "test-system",
+function turn(prompt: string, tools = false, model = "agy/test") {
+  const run = pi("--mode", "json", "--model", model, "--system-prompt", "test-system",
     ...(tools ? ["--tools", "read"] : ["--no-tools"]), "-p", prompt);
   const events = run.stdout.trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
   const messages = events.filter(e => e.type === "message_end" && e.message.role === "assistant")
@@ -39,8 +39,22 @@ function turn(prompt: string, tools = false) {
 }
 
 test("Pi discovers the CLI catalog and reuses it offline", () => {
-  expect(pi("--list-models", "agy").stdout).toContain("test-low");
-  expect(pi("--offline", "--list-models", "agy").stdout).toContain("test-high");
+  for (const flags of [[], ["--offline"]]) {
+    const output = pi(...flags, "--list-models", "agy").stdout;
+    const models = output.split("\n").filter(line => line.startsWith("agy ")).map(line => line.split(/\s+/)[1]);
+    expect(models).toEqual(["orchestrator", "orchestrator-neon", "test"]);
+  }
+});
+
+test("Pi routes thinking levels to discovered CLI variants and preserves standalone models", () => {
+  for (const [selection, expected] of [
+    ["test:low", "test-low"], ["test:high", "test-high"], ["test:xhigh", "test-xhigh"],
+    ["test:medium", "test-high"], ["orchestrator-neon", "orchestrator-neon"],
+  ]) {
+    const { messages } = turn("which-model", false, "agy/" + selection);
+    expect(messages[0].model).toBe(selection.split(":")[0]);
+    expect(messages[0].content[0].text).toBe(expected);
+  }
 });
 
 test("Pi executes read and returns the result to the next agy turn", () => {
@@ -72,7 +86,7 @@ test("bad streams, failed results and unavailable tools cannot complete as succe
 }, 20000);
 
 test("aborting in Pi stops the CLI and removes its temporary workspace", async () => {
-  const child = spawn("pi", [...flags, "--mode", "rpc", "--model", "agy/test-low",
+  const child = spawn("pi", [...flags, "--mode", "rpc", "--model", "agy/test",
     "--system-prompt", "test-system", "--no-tools"], { env, timeout: 8000 });
   try {
     const lines = createInterface({ input: child.stdout });

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { Api, Model, SimpleStreamOptions } from "@earendil-works/pi-ai";
+import { clampThinkingLevel, type Api, type Model, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 
 const agent = `---
 name: pi-agy
@@ -44,8 +44,10 @@ export async function runAgy(
     await mkdir(agents, { recursive: true });
     await writeFile(join(agents, "pi-agy.md"), agent + payload.system, { mode: 0o600 });
     const input = JSON.stringify({ event: "user", message: { content: JSON.stringify(payload.messages) } });
+    const level = clampThinkingLevel(model, options.reasoning ?? "off");
+    const cliModel = model.thinkingLevelMap?.[level] ?? model.id;
     const args = [
-      "--agent", "pi-agy", "--model", model.id, "--disable-slash-commands",
+      "--agent", "pi-agy", "--model", cliModel, "--disable-slash-commands",
       "--settings", '{"toolPermission":"strict"}',
       "--input-format", "stream-json", "--output-format", "stream-json",
     ];
@@ -81,7 +83,7 @@ export async function runAgy(
         } else if (!initialized) {
           const init = event.init;
           if (event.event !== "init" || init?.agent !== "pi-agy" ||
-              init.model !== model.id || init.permission_mode !== "strict") {
+              init.model !== cliModel || init.permission_mode !== "strict") {
             throw new Error("agy did not confirm the requested agent, model and strict permissions");
           }
           signal.throwIfAborted();

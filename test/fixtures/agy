@@ -5,13 +5,14 @@ import assert from "node:assert/strict";
 const args = process.argv.slice(2);
 if (args[0] === "models") {
   console.error("Fetching available models...");
-  console.log("test-low\tTest (Low)\ntest-high\tTest (High)");
+  console.log("test-high\tTest (High)\ntest-low\tTest (Low)\ntest-xhigh\tTest (XHigh)");
+  console.log("orchestrator-neon\tOrchestrator (Neon)\norchestrator\tOrchestrator (Carbon)");
   process.exit();
 }
 
 const flag = name => args[args.indexOf(name) + 1];
 const model = flag("--model");
-assert.equal(model, "test-low");
+assert(["test-low", "test-high", "test-xhigh", "orchestrator", "orchestrator-neon"].includes(model));
 assert.equal(flag("--input-format"), "stream-json");
 assert.equal(flag("--output-format"), "stream-json");
 assert.equal(flag("--agent"), "pi-agy");
@@ -42,7 +43,9 @@ if (prompt === "failure") {
   process.exit(1);
 }
 let response = "";
-if (prompt === "tool") {
+if (prompt === "which-model") {
+  response = model;
+} else if (prompt === "tool") {
   assert(marker);
   if (messages.length === 1) {
     response = marker + JSON.stringify({ name: "read", arguments: { path: "package.json" } });

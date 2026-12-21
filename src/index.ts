@@ -2,27 +2,40 @@ import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { createProvider, type Model } from "@earendil-works/pi-ai";
+import { createProvider, type Model, type ThinkingLevelMap } from "@earendil-works/pi-ai";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { streamAgy } from "./stream.ts";
 
 const cacheLifetime = 60 * 60 * 1000;
+const efforts = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 
 function parseModels(output: string): Model<"agy-cli">[] {
-  const models = new Map<string, Model<"agy-cli">>();
+  const groups = new Map<string, { name: string; variants: ThinkingLevelMap }>();
   for (const line of output.split(/\r?\n/)) {
     const [id, name] = line.trim().split("\t");
     if (!id || !name || /\s/.test(id)) continue;
-    models.set(id, {
-      id, name, provider: "agy", api: "agy-cli", baseUrl: "cli://agy",
-      input: ["text"],
-      // Effort is part of the model ID. The CLI reports neither limits nor prices.
-      reasoning: false, contextWindow: 128000, maxTokens: 16384,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    });
+    // Require matching suffixes in both columns so ordinary model names stay intact.
+    const label = name.match(/^(.+) \((\w+)\)$/);
+    const effort = efforts.find(value => label?.[2].toLowerCase() === value && id.endsWith(`-${value}`));
+    const base = effort ? id.slice(0, id.lastIndexOf("-")) : id;
+    const level = effort && effort !== "none" ? effort : "off";
+    const group = groups.get(base) ?? {
+      name: effort && label ? label[1] : name,
+      variants: { off: null, minimal: null, low: null, medium: null, high: null, xhigh: null, max: null },
+    };
+    // Pi treats null as unsupported. Each supported level selects an exact CLI ID.
+    group.variants[level] = id;
+    groups.set(base, group);
   }
-  if (!models.size) throw new Error("agy models returned no models. Check agy login.");
-  return [...models.values()];
+  if (!groups.size) throw new Error("agy models returned no models. Check agy login.");
+  return Array.from(groups, ([id, { name, variants }]) => ({
+    id, name, provider: "agy", api: "agy-cli", baseUrl: "cli://agy",
+    input: ["text"],
+    reasoning: Object.entries(variants).some(([level, value]) => level !== "off" && value !== null),
+    thinkingLevelMap: variants,
+    contextWindow: 128000, maxTokens: 16384,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  }));
 }
 
 export default async function (pi: ExtensionAPI) {
